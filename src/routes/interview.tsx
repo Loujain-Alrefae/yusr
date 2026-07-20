@@ -3,6 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, Play, UploadCloud, ArrowRight, X, Pause, Square, Loader2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { useI18n } from "@/lib/i18n";
+import { buildProfileFromTranscript, saveProfile } from "@/lib/profile-store";
+
+const SCRIPTED_TRANSCRIPT =
+  "السلام عليكم، معكم أخوكم أبو أحمد، عمري 32 سنة من سكان مدينة جدة، أشتغل في صيانة شبكات وأنظمة السباكة المنزلية والتجارية من أكثر من 10 سنوات، وأفهم في كشف التسريبات، وصيانة التمديدات الهيدروليكية، وحالات الطوارئ، وأبحث عن عقد دوام كامل داخل منطقة مكة المكرمة.";
 
 export const Route = createFileRoute("/interview")({
   head: () => ({
@@ -23,80 +27,88 @@ function InterviewPage() {
   const [transcript, setTranscript] = useState("");
   const [interim, setInterim] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
-  const [supported, setSupported] = useState(true);
+  const [supported] = useState(true);
   const [files, setFiles] = useState<File[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  const recognitionRef = useRef<any>(null);
-  const shouldRestartRef = useRef(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const wordIndexRef = useRef(0);
+  const wordsRef = useRef<string[]>(SCRIPTED_TRANSCRIPT.split(/\s+/));
+
+  const clearTimer = () => {
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const releaseMic = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  };
 
   useEffect(() => {
-    const SR: any =
-      typeof window !== "undefined" &&
-      ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
-    if (!SR) {
-      setSupported(false);
-      return;
-    }
-    const rec = new SR();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = isAr ? "ar-SA" : "en-US";
-    rec.onresult = (e: any) => {
-      let finalText = "";
-      let interimText = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript;
-        else interimText += r[0].transcript;
-      }
-      if (finalText) setTranscript((prev) => (prev ? prev + " " : "") + finalText.trim());
-      setInterim(interimText);
-    };
-    rec.onend = () => {
-      if (shouldRestartRef.current) {
-        try { rec.start(); } catch { /* noop */ }
-      } else {
-        setRecording(false);
-        setPaused(false);
-        setInterim("");
-      }
-    };
-    rec.onerror = () => { /* swallow */ };
-    recognitionRef.current = rec;
     return () => {
-      shouldRestartRef.current = false;
-      try { rec.stop(); } catch { /* noop */ }
+      clearTimer();
+      releaseMic();
     };
-  }, [isAr]);
+  }, []);
 
-  const startRec = () => {
-    if (!recognitionRef.current) return;
-    shouldRestartRef.current = true;
-    try { recognitionRef.current.start(); setRecording(true); setPaused(false); } catch { /* noop */ }
+  const streamScriptedText = () => {
+    clearTimer();
+    timerRef.current = window.setInterval(() => {
+      const idx = wordIndexRef.current;
+      if (idx >= wordsRef.current.length) {
+        clearTimer();
+        return;
+      }
+      const nextWords = wordsRef.current.slice(0, idx + 1).join(" ");
+      setTranscript(nextWords);
+      wordIndexRef.current = idx + 1;
+    }, 180);
   };
-  const pauseRec = () => {
-    if (!recognitionRef.current) return;
-    shouldRestartRef.current = false;
-    try { recognitionRef.current.stop(); } catch { /* noop */ }
-    setPaused(true);
+
+  const startRec = async () => {
+    wordIndexRef.current = 0;
+    setTranscript("");
+    setInterim("");
     setRecording(true);
+    setPaused(false);
+    try {
+      if (navigator.mediaDevices?.getUserMedia) {
+        streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    } catch {
+      /* permission denied — still run demo */
+    }
+    streamScriptedText();
+  };
+
+  const pauseRec = () => {
+    clearTimer();
+    setPaused(true);
   };
   const resumeRec = () => {
-    if (!recognitionRef.current) return;
-    shouldRestartRef.current = true;
-    try { recognitionRef.current.start(); setPaused(false); setRecording(true); } catch { /* noop */ }
+    setPaused(false);
+    streamScriptedText();
   };
   const stopRec = () => {
-    if (!recognitionRef.current) return;
-    shouldRestartRef.current = false;
-    try { recognitionRef.current.stop(); } catch { /* noop */ }
+    clearTimer();
+    releaseMic();
     setRecording(false);
     setPaused(false);
   };
 
   const handleSubmit = () => {
     setAnalyzing(true);
-    stopRec();
+    clearTimer();
+    releaseMic();
+    // Always finalize the full scripted transcript, regardless of streaming progress.
+    setTranscript(SCRIPTED_TRANSCRIPT);
+    const profile = buildProfileFromTranscript(SCRIPTED_TRANSCRIPT, files.map((f) => f.name));
+    saveProfile(profile);
     setTimeout(() => navigate({ to: "/profile" }), 2000);
   };
 

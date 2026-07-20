@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sparkles, Search, MapPin, Briefcase, Clock, CheckCircle2, Phone, ArrowRight, Loader2, Wand2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { useI18n } from "@/lib/i18n";
+import { useWorkerProfile, type TradeKey, type WorkerProfile as SavedProfile } from "@/lib/profile-store";
 
 export const Route = createFileRoute("/employer")({
   head: () => ({
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/employer")({
 });
 
 type Criteria = {
-  job?: string;
+  job?: TradeKey;
   experience?: string;
   location?: string;
   relocation?: boolean;
@@ -27,6 +28,7 @@ type Worker = {
   name: { en: string; ar: string };
   title: { en: string; ar: string };
   location: { en: string; ar: string };
+  trade: TradeKey;
   years: number;
   skills: { en: string[]; ar: string[] };
   availability: { en: string; ar: string };
@@ -34,88 +36,92 @@ type Worker = {
   accent: "gold" | "green";
 };
 
-const workers: Worker[] = [
+const MOCK_WORKERS: Worker[] = [
   {
-    initials: "AM",
-    name: { en: "Ahmed Al-Mutairi", ar: "أحمد المطيري" },
-    title: { en: "Master Electrician", ar: "كهربائي أول" },
-    location: { en: "Riyadh, KSA", ar: "الرياض، السعودية" },
-    years: 8,
+    initials: "مع",
+    name: { en: "Mohammed Al-Harbi", ar: "محمد الحربي" },
+    title: { en: "Certified Electrical Systems Specialist", ar: "أخصائي أنظمة كهربائية معتمد" },
+    location: { en: "Riyadh", ar: "الرياض" },
+    trade: "electrician",
+    years: 7,
     skills: {
-      en: ["High-Voltage", "Industrial Wiring", "Solar Install", "Fault Diagnosis"],
-      ar: ["الجهد العالي", "الأسلاك الصناعية", "تركيب الطاقة الشمسية", "تشخيص الأعطال"],
+      en: ["Panel & Breaker Install", "Fault Diagnosis", "Load Balancing", "Safety Compliance"],
+      ar: ["تركيب اللوحات والقواطع", "تشخيص الأعطال", "توزيع الأحمال", "معايير السلامة"],
     },
-    availability: { en: "Available now · Relocation OK", ar: "متاح فوراً · مستعد للانتقال" },
+    availability: { en: "Full-Time · Immediate", ar: "دوام كامل · متاح فوراً" },
     summary: {
-      en: "8+ years wiring commercial sites across the Kingdom. Certified for high-voltage, ready to relocate to Riyadh.",
-      ar: "أكثر من 8 سنوات في المواقع التجارية بالمملكة، معتمد للجهد العالي وجاهز للانتقال للرياض.",
-    },
-    accent: "gold",
-  },
-  {
-    initials: "SH",
-    name: { en: "Salem Al-Harbi", ar: "سالم الحربي" },
-    title: { en: "Hotel Maintenance Plumber", ar: "سباك صيانة فنادق" },
-    location: { en: "Jeddah, KSA", ar: "جدة، السعودية" },
-    years: 12,
-    skills: {
-      en: ["Hotel Systems", "Leak Detection", "Boiler Repair", "PPM Schedules"],
-      ar: ["أنظمة الفنادق", "كشف التسريبات", "إصلاح الغلايات", "الصيانة الوقائية"],
-    },
-    availability: { en: "Full-Time · Immediate", ar: "دوام كامل · فوري" },
-    summary: {
-      en: "12 years maintaining 5-star hotel plumbing in Jeddah. Deep expertise in preventive maintenance schedules.",
-      ar: "12 سنة في صيانة سباكة فنادق الخمس نجوم بجدة، خبرة عميقة في الصيانة الوقائية.",
+      en: "Saudi electrician experienced in residential towers, retail branches, and preventive maintenance across Riyadh.",
+      ar: "كهربائي سعودي بخبرة في الأبراج السكنية والفروع التجارية والصيانة الوقائية داخل الرياض.",
     },
     accent: "green",
   },
   {
-    initials: "YQ",
-    name: { en: "Yousef Al-Qahtani", ar: "يوسف القحطاني" },
-    title: { en: "Kitchen Carpentry Specialist", ar: "نجار مطابخ متخصص" },
-    location: { en: "Dammam, KSA", ar: "الدمام، السعودية" },
-    years: 10,
+    initials: "سا",
+    name: { en: "Salem Al-Zahrani", ar: "سالم الزهراني" },
+    title: { en: "Residential & Commercial Plumbing Systems Specialist", ar: "أخصائي صيانة شبكات وأنظمة السباكة" },
+    location: { en: "Jeddah", ar: "جدة" },
+    trade: "plumber",
+    years: 9,
     skills: {
-      en: ["Custom Kitchens", "CNC Cutting", "Veneer Finishing", "Site Install"],
-      ar: ["مطابخ حسب الطلب", "قص CNC", "تشطيب القشرة", "التركيب الميداني"],
+      en: ["Pipe Fitting", "Leak Detection", "Drainage Networks", "Pressure Testing"],
+      ar: ["تمديد الأنابيب", "كشف التسربات", "شبكات الصرف", "اختبار الضغط"],
     },
-    availability: { en: "Contract or Full-Time", ar: "عقد أو دوام كامل" },
+    availability: { en: "Contract · Relocation OK", ar: "عقد · مستعد للانتقال" },
     summary: {
-      en: "A decade crafting bespoke kitchens for villas and restaurants across the Eastern Province.",
-      ar: "عقد كامل في تصنيع مطابخ حسب الطلب للفلل والمطاعم في المنطقة الشرقية.",
+      en: "Saudi plumber trusted for hotels, villas, and facility maintenance projects across the Makkah region.",
+      ar: "سباك سعودي موثوق لأعمال الفنادق والفلل ومشاريع صيانة المرافق في منطقة مكة.",
     },
     accent: "gold",
   },
   {
-    initials: "KA",
-    name: { en: "Khaled Al-Anzi", ar: "خالد العنزي" },
-    title: { en: "Stone & Block Mason", ar: "بنّاء حجر وبلوك" },
-    location: { en: "Riyadh, KSA", ar: "الرياض، السعودية" },
-    years: 15,
+    initials: "فع",
+    name: { en: "Fahad Al-Otaibi", ar: "فهد العتيبي" },
+    title: { en: "Fine Carpentry & Interior Finishing Specialist", ar: "نجار تشطيبات ومطابخ متخصص" },
+    location: { en: "Dammam", ar: "الدمام" },
+    trade: "carpenter",
+    years: 6,
     skills: {
-      en: ["Stone Cladding", "Block Laying", "Heritage Restoration", "Team Lead"],
-      ar: ["تكسية الحجر", "بناء البلوك", "ترميم التراث", "قيادة الفرق"],
+      en: ["Custom Kitchens", "Doors & Frames", "On-Site Install", "Blueprint Reading"],
+      ar: ["مطابخ حسب الطلب", "الأبواب والحلوق", "التركيب الميداني", "قراءة المخططات"],
     },
-    availability: { en: "Available immediately", ar: "متاح فوراً" },
+    availability: { en: "Full-Time", ar: "دوام كامل" },
     summary: {
-      en: "15 years leading masonry crews on heritage and modern builds. Available to start this week.",
-      ar: "15 سنة في قيادة فرق البناء للمشاريع التراثية والحديثة، جاهز للبدء هذا الأسبوع.",
+      en: "Saudi carpenter specialized in kitchens, doors, and clean interior finishing for corporate and residential clients.",
+      ar: "نجار سعودي متخصص في المطابخ والأبواب والتشطيبات الداخلية النظيفة للشركات والعملاء السكنيين.",
     },
     accent: "green",
   },
 ];
 
+const TRADE_LABELS: Record<TradeKey, { en: string; ar: string }> = {
+  plumber: { en: "Plumber", ar: "سباك" },
+  electrician: { en: "Electrician", ar: "كهربائي" },
+  carpenter: { en: "Carpenter", ar: "نجار" },
+  mason: { en: "Mason", ar: "بنّاء" },
+  welder: { en: "Welder", ar: "لحام" },
+  mechanic: { en: "Mechanic", ar: "ميكانيكي" },
+  painter: { en: "Painter", ar: "دهان" },
+  ac_tech: { en: "HVAC Technician", ar: "فني تكييف" },
+  general: { en: "Vocational Worker", ar: "حرفي مهني" },
+};
+
+function tradeLabel(trade: TradeKey, isAr: boolean) {
+  return TRADE_LABELS[trade][isAr ? "ar" : "en"];
+}
+
 function parseQuery(q: string): Criteria {
   const s = q.toLowerCase();
   const c: Criteria = {};
 
-  const jobs: [RegExp, string][] = [
-    [/electric|كهرب/i, "Electrician"],
-    [/plumb|سباك/i, "Plumber"],
-    [/carpent|نجار/i, "Carpenter"],
-    [/mason|بنّا|بناء/i, "Mason"],
-    [/welder|لحام/i, "Welder"],
-    [/mechanic|ميكانيك/i, "Mechanic"],
+  const jobs: [RegExp, TradeKey][] = [
+    [/electric|كهرب/i, "electrician"],
+    [/plumb|سباك|صحي/i, "plumber"],
+    [/carpent|نجار|خشب|مطابخ/i, "carpenter"],
+    [/mason|بنّا|بناء|بلوك/i, "mason"],
+    [/welder|weld|لحام/i, "welder"],
+    [/mechanic|ميكانيك|سيارات/i, "mechanic"],
+    [/paint|دهان|صباغ/i, "painter"],
+    [/hvac|air ?condition|تكييف|تبريد|مكيف/i, "ac_tech"],
   ];
   for (const [re, val] of jobs) if (re.test(q)) { c.job = val; break; }
 
@@ -145,23 +151,58 @@ function parseQuery(q: string): Criteria {
 
 function scoreWorker(w: Worker, c: Criteria): number {
   let score = 0;
-  if (c.job && w.title.en.toLowerCase().includes(c.job.toLowerCase())) score += 5;
+  if (c.job && w.trade !== c.job) return 0;
+  if (c.job && w.trade === c.job) score += 8;
   if (c.experience) {
     const n = parseInt(c.experience, 10);
     if (!isNaN(n) && w.years >= n) score += 3;
   }
   if (c.location && w.location.en.toLowerCase().includes(c.location.toLowerCase())) score += 3;
   if (c.relocation && /reloc|انتقال/i.test(w.availability.en + w.availability.ar)) score += 1;
-  return score;
+  return score || 1;
+}
+
+function buildWorkerPool(savedProfile: SavedProfile | null): Worker[] {
+  if (!savedProfile || !savedProfile.trade || !savedProfile.name || !savedProfile.city || !savedProfile.title) {
+    return MOCK_WORKERS;
+  }
+  const savedWorker = savedProfileToWorker(savedProfile);
+  return [savedWorker, ...MOCK_WORKERS.filter((w) => w.name.en !== savedWorker.name.en && w.trade !== savedWorker.trade)];
+}
+
+function savedProfileToWorker(p: SavedProfile): Worker {
+  return {
+    initials: p.initials || "YT",
+    name: p.name!,
+    title: p.title!,
+    location: p.city!,
+    trade: p.trade!,
+    years: p.years || 1,
+    skills: {
+      en: p.hardSkills.en.slice(0, 4),
+      ar: p.hardSkills.ar.slice(0, 4),
+    },
+    availability: {
+      en: `${p.contract?.en ?? "Available"}${p.relocation ? " · Relocation OK" : ""}`,
+      ar: `${p.contract?.ar ?? "متاح"}${p.relocation ? " · مستعد للانتقال" : ""}`,
+    },
+    summary: p.bio,
+    accent: "gold",
+  };
 }
 
 function EmployerPage() {
   const { lang } = useI18n();
   const isAr = lang === "ar";
+  const savedProfile = useWorkerProfile();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [criteria, setCriteria] = useState<Criteria | null>(null);
-  const [results, setResults] = useState<Worker[]>([]);
+  const [results, setResults] = useState<Worker[]>(() => buildWorkerPool(savedProfile));
+
+  useEffect(() => {
+    if (!criteria && !loading) setResults(buildWorkerPool(savedProfile));
+  }, [criteria, loading, savedProfile]);
 
   const examples = isAr
     ? [
@@ -184,19 +225,20 @@ function EmployerPage() {
     setResults([]);
     setTimeout(() => {
       const c = parseQuery(q);
-      const scored = workers
+      const pool = buildWorkerPool(savedProfile);
+      const scored = pool
         .map((w) => ({ w, s: scoreWorker(w, c) }))
         .sort((a, b) => b.s - a.s);
       const filtered = scored.filter((x) => x.s > 0);
       setCriteria(c);
-      setResults((filtered.length ? filtered : scored).map((x) => x.w));
+      setResults(filtered.map((x) => x.w));
       setLoading(false);
     }, 1100);
   };
 
   const understanding: { label: string; value: string }[] = criteria
     ? [
-        criteria.job && { label: isAr ? "المهنة" : "Job", value: criteria.job },
+        criteria.job && { label: isAr ? "المهنة" : "Job", value: tradeLabel(criteria.job, isAr) },
         criteria.experience && { label: isAr ? "الخبرة" : "Experience", value: criteria.experience },
         criteria.location && { label: isAr ? "الموقع" : "Location", value: criteria.location },
         criteria.relocation && { label: isAr ? "الانتقال" : "Relocation", value: isAr ? "نعم" : "Yes" },
@@ -380,7 +422,7 @@ function EmployerPage() {
           </section>
         )}
 
-        {!loading && !criteria && (
+        {!loading && !criteria && results.length === 0 && (
           <div className="mt-10 rounded-3xl border border-dashed border-border p-10 text-center">
             <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl gradient-emerald shadow-glow-green">
               <Sparkles className="h-6 w-6 text-gold" />
